@@ -61,6 +61,7 @@ import {
   tasksToCsv,
   triggerBrowserDownload,
 } from '../utils/backupUtils';
+import { flushWorkspaceKeepalive } from '../utils/keepaliveSync';
 
 const STORAGE_PREFIX = 'ticktick_pro_v2_';
 
@@ -320,6 +321,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
   const [hasPendingSync, setHasPendingSync] = useState<boolean>(false);
+  const hasPendingSyncRef = useRef<boolean>(false);
+  hasPendingSyncRef.current = hasPendingSync;
+  const accessTokenRef = useRef<string | null>(null);
   const [lists, setLists] = useState<TaskList[]>(() => loadStored('lists', INITIAL_LISTS));
   const [folders, setFolders] = useState<Folder[]>(() => loadStored('folders', INITIAL_FOLDERS));
   const [sections, setSections] = useState<TaskSection[]>(() =>
@@ -1915,12 +1919,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // ignore
       }
 
-      // When both devices already hold personal data (e.g., realtime broadcast or post-offline merge),
-      // merge by updatedAt / log timestamp so edits from mobile and desktop never overwrite each other.
+      // Merge with local only when explicitly requested or when this device has unsynced offline edits.
+      // Otherwise, load the authoritative database snapshot so deletions & edits from other devices reflect faithfully.
       const localSnap = buildSnapshotRef.current();
       const shouldMerge =
         mergeWithLocal ||
-        (silent && hasCompletedInitialPullRef.current && !isMockSeedTaskList(localSnap.tasks));
+        (hasPendingSyncRef.current &&
+          hasCompletedInitialPullRef.current &&
+          !isMockSeedTaskList(localSnap.tasks));
       const effectiveSnap = shouldMerge ? mergeWorkspaceSnapshots(localSnap, snap) : snap;
 
       const cleanedTasks = pruneExpiredTrashTasks(effectiveSnap.tasks || snap.tasks);
@@ -2544,8 +2550,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     setSupabaseStatus('connected');
     client.auth.getSession().then(({ data }) => {
+      accessTokenRef.current = data?.session?.access_token || null;
       if (data?.session?.user?.email) {
         setSupabaseUserEmail(data.session.user.email);
+      }
+    });
+    const { data: authSub } = client.auth.onAuthStateChange((_event, session) => {
+      accessTokenRef.current = session?.access_token || null;
+      if (session?.user?.email) {
+        setSupabaseUserEmail(session.user.email);
       }
     });
     setupRealtimeChannel();
@@ -2556,6 +2569,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     });
 
     return () => {
+      authSub?.subscription?.unsubscribe();
       if (channelRef.current) {
         channelRef.current.unsubscribe();
         channelRef.current = null;
@@ -2929,8 +2943,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Track browser online/offline state and flush pending cloud edits on reconnect
   const syncWorkspaceRef = useRef(syncWorkspaceToSupabase);
   syncWorkspaceRef.current = syncWorkspaceToSupabase;
-  const hasPendingSyncRef = useRef(hasPendingSync);
-  hasPendingSyncRef.current = hasPendingSync;
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -2958,6 +2970,88 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       window.removeEventListener('online', handleOnline);
     };
   }, [pullWorkspaceFromSupabase, pushToast]);
+
+  // Auto-push to Supabase on app close/background (keepalive) and auto-load from Supabase on app open/foreground
+  const lastClosePushRef = useRef<number>(0);
+  const lastForegroundPullRef = useRef<number>(0);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+
+    const pushOnCloseOrHide = (alsoRunFullSync: boolean) => {
+      if (!hasCompletedInitialPullRef.current) return;
+      if (isMockSeedTaskList(tasksRef.current)) return;
+      if (typeof navigator !== 'undefined' && !navigator.onLine) {
+        setHasPendingSync(true);
+        return;
+      }
+
+      const cfg = getSupabaseConfig();
+      if (!cfg.isConfigured) return;
+
+      const now = Date.now();
+      if (now - lastClosePushRef.current < 1500) return;
+      lastClosePushRef.current = now;
+
+      const snap = buildSnapshotRef.current(now);
+      flushWorkspaceKeepalive({
+        url: cfg.url,
+        anonKey: cfg.anonKey,
+        accessToken: accessTokenRef.current,
+        userName: preferencesRef.current.fullName,
+        snapshot: snap,
+      });
+
+      if (alsoRunFullSync && getSupabaseClient()) {
+        void syncWorkspaceRef.current();
+      }
+    };
+
+    const pullOnOpenOrForeground = () => {
+      if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+      if (!getSupabaseClient()) return;
+
+      const now = Date.now();
+      if (now - lastForegroundPullRef.current < 3000) return;
+      lastForegroundPullRef.current = now;
+
+      void pullWorkspaceFromSupabase({ silent: true });
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        pushOnCloseOrHide(true);
+      } else if (document.visibilityState === 'visible') {
+        pullOnOpenOrForeground();
+      }
+    };
+
+    const handlePageHide = () => {
+      pushOnCloseOrHide(false);
+    };
+
+    const handleBeforeUnload = () => {
+      pushOnCloseOrHide(false);
+    };
+
+    const handlePageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        pullOnOpenOrForeground();
+      }
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('beforeunload', handleBeforeUnload);
+    window.addEventListener('pageshow', handlePageShow);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('beforeunload', handleBeforeUnload);
+      window.removeEventListener('pageshow', handlePageShow);
+    };
+  }, [isMockSeedTaskList, pullWorkspaceFromSupabase]);
 
   const value = useMemo<AppContextValue>(
     () => ({
