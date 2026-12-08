@@ -75,8 +75,8 @@ export const HabitTrackerModule: React.FC = () => {
   const [frequencyType, setFrequencyType] = useState<Habit['frequencyType']>('daily');
   const [frequencyCount, setFrequencyCount] = useState<number>(7);
 
-  // Habit Log Filter State
-  const [habitLogRange, setHabitLogRange] = useState<'all' | '7days' | '30days'>('all');
+  // Habit Log Filter State (strictly Today & Yesterday logs)
+  const [habitLogRange, setHabitLogRange] = useState<'both' | 'today' | 'yesterday'>('both');
   const [habitMoodFilter, setHabitMoodFilter] = useState<'all' | 'great' | 'good' | 'neutral' | 'tired'>('all');
   const [mobileHabitView, setMobileHabitView] = useState<'today' | 'matrix'>('today');
   const [isResizing, setIsResizing] = useState(false);
@@ -800,69 +800,17 @@ export const HabitTrackerModule: React.FC = () => {
             )}
           </div>
 
-          {/* Habit Check-in Journal Logs with Filters & Delete Actions */}
+          {/* Habit Check-in Journal Logs (Today & Yesterday only) */}
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between">
-              <h3 className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
-                Habit Journal & Mood Logs ({Object.keys(selectedHabit.logs).length})
-              </h3>
-              {Object.keys(selectedHabit.logs).length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => clearHabitLogs(selectedHabit.id)}
-                  className="text-[10px] font-semibold text-rose-600 hover:text-rose-700 px-1.5 py-0.5 rounded hover:bg-rose-50"
-                >
-                  Clear History
-                </button>
-              )}
-            </div>
-
-            {/* Filter Bar: Date Range & Mood */}
-            <div className="flex flex-wrap items-center justify-between gap-1.5">
-              <div className="inline-flex items-center bg-zinc-100 p-0.5 rounded-lg border border-zinc-200/70">
-                {(
-                  [
-                    ['all', 'All'],
-                    ['7days', '7 Days'],
-                    ['30days', '30 Days'],
-                  ] as const
-                ).map(([id, label]) => (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => setHabitLogRange(id)}
-                    className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
-                      habitLogRange === id
-                        ? 'bg-white text-zinc-900 shadow-2xs'
-                        : 'text-zinc-500 hover:text-zinc-800'
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-
-              <select
-                aria-label="Filter habit logs by mood"
-                value={habitMoodFilter}
-                onChange={(e) => setHabitMoodFilter(e.target.value as typeof habitMoodFilter)}
-                className="text-[10px] font-semibold px-2 py-1 rounded-lg border border-zinc-200/80 bg-white text-zinc-700 focus:outline-none"
-              >
-                <option value="all">All Moods</option>
-                <option value="great">Great</option>
-                <option value="good">Good</option>
-                <option value="neutral">Neutral</option>
-                <option value="tired">Tired</option>
-              </select>
-            </div>
-
             {(() => {
-              const cutoff7 = format(subDays(today, 7), 'yyyy-MM-dd');
-              const cutoff30 = format(subDays(today, 30), 'yyyy-MM-dd');
-              const filteredLogs = Object.entries(selectedHabit.logs)
+              const yesterdayStr = format(subDays(today, 1), 'yyyy-MM-dd');
+              const recentHabitLogs = Object.entries(selectedHabit.logs).filter(
+                ([dateKey]) => dateKey === todayStr || dateKey === yesterdayStr
+              );
+              const filteredLogs = recentHabitLogs
                 .filter(([dateKey, log]) => {
-                  if (habitLogRange === '7days' && dateKey < cutoff7) return false;
-                  if (habitLogRange === '30days' && dateKey < cutoff30) return false;
+                  if (habitLogRange === 'today' && dateKey !== todayStr) return false;
+                  if (habitLogRange === 'yesterday' && dateKey !== yesterdayStr) return false;
                   if (habitMoodFilter !== 'all' && (log.mood || 'great') !== habitMoodFilter) {
                     return false;
                   }
@@ -870,39 +818,103 @@ export const HabitTrackerModule: React.FC = () => {
                 })
                 .sort(([a], [b]) => b.localeCompare(a));
 
-              if (filteredLogs.length === 0) {
-                return (
-                  <div className="text-center py-6 text-xs text-zinc-400 bg-white rounded-xl border border-zinc-200/70">
-                    No habit logs match the active filter.
-                  </div>
-                );
-              }
-
-              return filteredLogs.map(([dateKey, log]) => (
-                <div
-                  key={dateKey}
-                  className="group p-3 rounded-xl bg-white border border-zinc-200/80 text-xs space-y-1"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-num font-semibold text-zinc-700">{dateKey}</span>
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-[11px] font-mono-num px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 font-medium capitalize">
-                        {log.value} {selectedHabit.unit} • {log.mood || 'great'}
-                      </span>
+              return (
+                <>
+                  <div className="flex items-center justify-between">
+                    <h3 className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400">
+                      Habit Logs • Today & Yesterday ({recentHabitLogs.length})
+                    </h3>
+                    {Object.keys(selectedHabit.logs).length > 0 && (
                       <button
                         type="button"
-                        onClick={() => deleteHabitLog(selectedHabit.id, dateKey)}
-                        title={`Delete habit log for ${dateKey}`}
-                        aria-label={`Delete habit log ${dateKey}`}
-                        className="p-1 rounded hover:bg-rose-50 text-zinc-400 hover:text-rose-600"
+                        onClick={() => clearHabitLogs(selectedHabit.id)}
+                        className="text-[10px] font-semibold text-rose-600 hover:text-rose-700 px-1.5 py-0.5 rounded hover:bg-rose-50"
                       >
-                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                        Clear History
                       </button>
-                    </div>
+                    )}
                   </div>
-                  {log.note && <p className="text-zinc-500">{log.note}</p>}
-                </div>
-              ));
+
+                  {/* Filter Bar: Today / Yesterday & Mood */}
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <div className="inline-flex items-center bg-zinc-100 p-0.5 rounded-lg border border-zinc-200/70">
+                      {(
+                        [
+                          ['both', 'Both'],
+                          ['today', 'Today'],
+                          ['yesterday', 'Yesterday'],
+                        ] as const
+                      ).map(([id, label]) => (
+                        <button
+                          key={id}
+                          type="button"
+                          onClick={() => setHabitLogRange(id)}
+                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold ${
+                            habitLogRange === id
+                              ? 'bg-white text-zinc-900 shadow-2xs'
+                              : 'text-zinc-500 hover:text-zinc-800'
+                          }`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <select
+                      aria-label="Filter habit logs by mood"
+                      value={habitMoodFilter}
+                      onChange={(e) => setHabitMoodFilter(e.target.value as typeof habitMoodFilter)}
+                      className="text-[10px] font-semibold px-2 py-1 rounded-lg border border-zinc-200/80 bg-white text-zinc-700 focus:outline-none"
+                    >
+                      <option value="all">All Moods</option>
+                      <option value="great">Great</option>
+                      <option value="good">Good</option>
+                      <option value="neutral">Neutral</option>
+                      <option value="tired">Tired</option>
+                    </select>
+                  </div>
+
+                  {filteredLogs.length === 0 ? (
+                    <div className="text-center py-6 text-xs text-zinc-400 bg-white rounded-xl border border-zinc-200/70">
+                      No logs for {habitLogRange === 'today' ? 'today' : habitLogRange === 'yesterday' ? 'yesterday' : 'today or yesterday'}.
+                    </div>
+                  ) : (
+                    filteredLogs.map(([dateKey, log]) => (
+                      <div
+                        key={dateKey}
+                        className="group p-3 rounded-xl bg-white border border-zinc-200/80 text-xs space-y-1"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono-num font-semibold text-zinc-700">
+                            {dateKey === todayStr ? `Today (${dateKey})` : `Yesterday (${dateKey})`}
+                          </span>
+                          <div className="flex items-center gap-1.5">
+                            {log.skipped ? (
+                              <span className="text-[11px] font-mono-num px-2 py-0.5 rounded-md bg-amber-50 text-amber-700 border border-amber-200 font-semibold">
+                                Rest Day
+                              </span>
+                            ) : (
+                              <span className="text-[11px] font-mono-num px-2 py-0.5 rounded-md bg-zinc-100 text-zinc-700 font-medium capitalize">
+                                {log.value} {selectedHabit.unit} • {log.mood || 'great'}
+                              </span>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => deleteHabitLog(selectedHabit.id, dateKey)}
+                              title={`Delete habit log for ${dateKey}`}
+                              aria-label={`Delete habit log ${dateKey}`}
+                              className="p-1 rounded hover:bg-rose-50 text-zinc-400 hover:text-rose-600"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+                            </button>
+                          </div>
+                        </div>
+                        {log.note && <p className="text-zinc-500">{log.note}</p>}
+                      </div>
+                    ))
+                  )}
+                </>
+              );
             })()}
           </div>
         </aside>

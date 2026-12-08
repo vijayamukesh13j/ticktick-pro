@@ -52,7 +52,7 @@ export const CalendarModule: React.FC = () => {
     toggleCalendarSubscription,
   } = useApp();
 
-  const [subView, setSubView] = useState<CalendarSubView>('month');
+  const [subView, setSubView] = useState<CalendarSubView>('multiday');
   const [cursorDate, setCursorDate] = useState<Date>(startOfToday());
   const [showUnscheduledDrawer, setShowUnscheduledDrawer] = useState<boolean>(() => {
     if (typeof window !== 'undefined' && window.innerWidth < 1024) return false;
@@ -63,6 +63,7 @@ export const CalendarModule: React.FC = () => {
   const [subUrl, setSubUrl] = useState('');
   const [subProvider, setSubProvider] = useState<'google' | 'outlook' | 'apple' | 'ics'>('google');
   const [quickCellDate, setQuickCellDate] = useState<string | null>(null);
+  const [quickCellTime, setQuickCellTime] = useState<string | null>(null);
   const [quickCellTitle, setQuickCellTitle] = useState('');
   const [expandedDayDate, setExpandedDayDate] = useState<string | null>(null);
   const [expandedDayNewTitle, setExpandedDayNewTitle] = useState('');
@@ -219,9 +220,13 @@ export const CalendarModule: React.FC = () => {
       title: quickCellTitle.trim(),
       dueDate: quickCellDate,
       startDate: quickCellDate,
+      startTime: quickCellTime || undefined,
+      isAllDay: !quickCellTime,
+      durationMinutes: quickCellTime ? 60 : undefined,
       listId: 'inbox',
     });
     setQuickCellTitle('');
+    setQuickCellTime(null);
     setQuickCellDate(null);
   };
 
@@ -304,10 +309,10 @@ export const CalendarModule: React.FC = () => {
             <div className="inline-flex bg-zinc-100 p-0.5 rounded-lg border border-zinc-200/70 shrink-0">
               {(
                 [
-                  ['month', 'Month'],
-                  ['week', 'Week'],
                   ['multiday', '3-Day'],
                   ['day', 'Day'],
+                  ['week', 'Week'],
+                  ['month', 'Month'],
                   ['agenda', 'Agenda'],
                 ] as const
               ).map(([id, label]) => (
@@ -622,7 +627,7 @@ export const CalendarModule: React.FC = () => {
                     ? 'w-full min-w-0'
                     : subView === 'multiday'
                       ? 'min-w-[340px] sm:min-w-0 w-full'
-                      : 'min-w-[640px]'
+                      : 'min-w-0 w-full'
                 }`}
               >
                 {(() => {
@@ -634,17 +639,21 @@ export const CalendarModule: React.FC = () => {
                         : [cursorDate];
 
                   const allDayCap = subView === 'day' ? 5 : MAX_ALLDAY_VISIBLE;
+                  const timeGutter = subView === 'week' ? '52px' : '44px';
+                  const nowClock = new Date();
+                  const currentHour = nowClock.getHours();
+                  const currentMinPct = Math.round((nowClock.getMinutes() / 60) * 100);
 
                   return (
                     <>
                       {/* Column Headers + Compact All-Day Row */}
                       <div
                         style={{
-                          gridTemplateColumns: `64px repeat(${cols.length}, minmax(0, 1fr))`,
+                          gridTemplateColumns: `${timeGutter} repeat(${cols.length}, minmax(0, 1fr))`,
                         }}
                         className="grid border-b border-zinc-200/80 bg-zinc-50/95 backdrop-blur-xs sticky top-0 z-10"
                       >
-                        <div className="p-2 text-[10px] font-semibold text-zinc-400 border-r border-zinc-200/80 flex items-end justify-center">
+                        <div className="p-1.5 text-[9px] sm:text-[10px] font-semibold text-zinc-400 border-r border-zinc-200/80 flex items-end justify-center">
                           All-Day
                         </div>
                         {cols.map((d) => {
@@ -751,11 +760,11 @@ export const CalendarModule: React.FC = () => {
                           <div
                             key={hr}
                             style={{
-                              gridTemplateColumns: `64px repeat(${cols.length}, minmax(0, 1fr))`,
+                              gridTemplateColumns: `${timeGutter} repeat(${cols.length}, minmax(0, 1fr))`,
                             }}
                             className="grid border-b border-zinc-100 min-h-[54px]"
                           >
-                            <div className="px-2 py-1 text-[10px] font-mono-num text-zinc-400 border-r border-zinc-200/80 text-right">
+                            <div className="px-1 sm:px-2 py-1 text-[9px] sm:text-[10px] font-mono-num text-zinc-400 border-r border-zinc-200/80 text-right">
                               {hrPrefix}:00
                             </div>
                             {cols.map((d) => {
@@ -794,13 +803,27 @@ export const CalendarModule: React.FC = () => {
                                     }
                                   }}
                                   onDrop={(e) => handleDropOnTarget(e, dStr, hr)}
-                                  onClick={() => setQuickCellDate(dStr)}
-                                  className={`p-1 border-r border-zinc-100 space-y-1 cursor-pointer min-w-0 transition-colors ${
+                                  onClick={() => {
+                                    setQuickCellDate(dStr);
+                                    setQuickCellTime(`${hrPrefix}:00`);
+                                  }}
+                                  className={`relative p-1 border-r border-zinc-100 space-y-1 cursor-pointer min-w-0 transition-colors ${
                                     dragOverTarget === `slot-${dStr}-${hr}`
                                       ? 'bg-blue-50/80 ring-2 ring-inset ring-blue-500/60'
-                                      : 'hover:bg-zinc-50/60'
+                                      : dStr === todayStr
+                                        ? 'bg-blue-50/[0.12] hover:bg-blue-50/30'
+                                        : 'hover:bg-zinc-50/60'
                                   }`}
                                 >
+                                  {dStr === todayStr && hr === currentHour && (
+                                    <div
+                                      style={{ top: `${currentMinPct}%` }}
+                                      className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
+                                    >
+                                      <span className="w-2 h-2 -ml-1 rounded-full bg-rose-500 shrink-0" />
+                                      <div className="h-[1.5px] flex-1 bg-rose-500/90" />
+                                    </div>
+                                  )}
                                   {slotEvents.map((ev) => (
                                     <div
                                       key={ev.id}
@@ -1229,7 +1252,10 @@ export const CalendarModule: React.FC = () => {
       {/* Quick Create Task on Selected Date Modal */}
       {quickCellDate && (
         <div
-          onClick={() => setQuickCellDate(null)}
+          onClick={() => {
+            setQuickCellDate(null);
+            setQuickCellTime(null);
+          }}
           className="fixed inset-0 z-50 bg-zinc-950/40 backdrop-blur-[2px] flex items-center justify-center p-4 animate-backdrop"
         >
           <form
@@ -1239,6 +1265,7 @@ export const CalendarModule: React.FC = () => {
           >
             <h3 className="text-sm font-semibold text-zinc-900">
               Schedule Task on {format(parseISO(quickCellDate), 'EEEE, MMM d')}
+              {quickCellTime ? ` at ${quickCellTime}` : ''}
             </h3>
             <input
               type="text"
@@ -1247,8 +1274,17 @@ export const CalendarModule: React.FC = () => {
               value={quickCellTitle}
               onChange={(e) => setQuickCellTitle(e.target.value)}
               placeholder="Task title..."
-              className="w-full px-3 py-2 text-xs rounded-lg border border-zinc-300 focus:outline-none focus:border-zinc-900"
+              className="w-full px-3 py-2.5 text-sm sm:text-xs rounded-lg border border-zinc-300 focus:outline-none focus:border-zinc-900"
             />
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[11px] font-medium text-zinc-500">Time (optional)</label>
+              <input
+                type="time"
+                value={quickCellTime || ''}
+                onChange={(e) => setQuickCellTime(e.target.value || null)}
+                className="px-2.5 py-1 text-xs rounded-lg border border-zinc-200 bg-zinc-50 font-mono-num text-zinc-800 focus:outline-none focus:border-zinc-900"
+              />
+            </div>
             <div className="flex justify-end gap-2">
               <button
                 type="button"

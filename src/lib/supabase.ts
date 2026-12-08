@@ -1,4 +1,5 @@
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
+import { Capacitor } from '@capacitor/core';
 
 const STORAGE_URL_KEY = 'ticktick_supabase_url';
 const STORAGE_ANON_KEY = 'ticktick_supabase_anon_key';
@@ -44,6 +45,20 @@ export function getSupabaseConfig(): SupabaseConnectionConfig {
       isConfigured: true,
       source: 'runtime',
     };
+  }
+
+  // Native Android APK defaults to pure local phone memory (offline-first, no Supabase required)
+  try {
+    if (Capacitor.isNativePlatform()) {
+      return {
+        url: '',
+        anonKey: '',
+        isConfigured: false,
+        source: 'none',
+      };
+    }
+  } catch {
+    // ignore in non-Capacitor test environments
   }
 
   if (

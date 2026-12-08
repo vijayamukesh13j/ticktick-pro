@@ -251,10 +251,10 @@ export const NavigationRail: React.FC = () => {
         </div>
       </aside>
 
-      {/* Mobile Bottom Navigation Bar (<768px) with native safe-area inset */}
+      {/* Mobile Bottom Navigation Bar (<768px) — Material 3 Native Phone Style */}
       <nav
         aria-label="Mobile Bottom Navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 min-h-[3.5rem] bg-white/95 backdrop-blur-md border-t border-zinc-200/80 grid grid-cols-5 items-center px-1 select-none pb-[env(safe-area-inset-bottom,0px)]"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 min-h-[4rem] bg-white/95 backdrop-blur-lg border-t border-zinc-200/80 shadow-[0_-4px_20px_rgba(0,0,0,0.04)] grid grid-cols-5 items-center px-1.5 select-none pb-[env(safe-area-inset-bottom,0px)]"
       >
         {primaryMobileItems.map((item) => {
           const isActive = activeModule === item.id;
@@ -267,15 +267,19 @@ export const NavigationRail: React.FC = () => {
               }}
               aria-label={item.label}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center py-1.5 rounded-lg gap-0.5 tactile-press ${
-                isActive ? 'text-zinc-950 font-semibold' : 'text-zinc-400 hover:text-zinc-700'
+              className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl gap-1 tactile-press ${
+                isActive ? 'text-zinc-950 font-semibold' : 'text-zinc-500 hover:text-zinc-800'
               }`}
             >
-              <div className="relative">
+              <div
+                className={`relative px-4 py-1 rounded-full transition-colors ${
+                  isActive ? 'bg-zinc-900/10 text-zinc-950' : 'bg-transparent'
+                }`}
+              >
                 {item.icon}
                 {item.badge !== undefined && (
                   <span
-                    className={`absolute -top-1.5 -right-3 px-1 min-w-[15px] h-[14px] rounded text-[9px] font-mono-num font-bold flex items-center justify-center ${
+                    className={`absolute -top-1 right-0.5 px-1 min-w-[16px] h-[15px] rounded-full text-[9px] font-mono-num font-bold flex items-center justify-center ${
                       item.id === 'pomodoro'
                         ? 'bg-rose-500 text-white'
                         : 'bg-zinc-900 text-white'
@@ -285,10 +289,7 @@ export const NavigationRail: React.FC = () => {
                   </span>
                 )}
               </div>
-              <span className="text-[10px] tracking-tight">{item.shortLabel}</span>
-              {isActive && (
-                <span className="absolute bottom-0 w-4 h-0.5 bg-zinc-950 rounded-full" />
-              )}
+              <span className="text-[10.5px] leading-none tracking-tight">{item.shortLabel}</span>
             </button>
           );
         })}
@@ -297,17 +298,20 @@ export const NavigationRail: React.FC = () => {
         <button
           onClick={() => setMobileMoreOpen((v) => !v)}
           aria-label="More Modules and Settings"
-          className={`relative flex flex-col items-center justify-center py-1.5 rounded-lg gap-0.5 tactile-press ${
+          className={`relative flex flex-col items-center justify-center py-1.5 rounded-xl gap-1 tactile-press ${
             isOverflowActive || mobileMoreOpen
               ? 'text-zinc-950 font-semibold'
-              : 'text-zinc-400 hover:text-zinc-700'
+              : 'text-zinc-500 hover:text-zinc-800'
           }`}
         >
-          <MoreHorizontal className="w-[18px] h-[18px]" strokeWidth={1.75} />
-          <span className="text-[10px] tracking-tight">More</span>
-          {(isOverflowActive || mobileMoreOpen) && (
-            <span className="absolute bottom-0 w-4 h-0.5 bg-zinc-950 rounded-full" />
-          )}
+          <div
+            className={`px-4 py-1 rounded-full transition-colors ${
+              isOverflowActive || mobileMoreOpen ? 'bg-zinc-900/10 text-zinc-950' : 'bg-transparent'
+            }`}
+          >
+            <MoreHorizontal className="w-[18px] h-[18px]" strokeWidth={1.75} />
+          </div>
+          <span className="text-[10.5px] leading-none tracking-tight">More</span>
         </button>
       </nav>
 

@@ -5,11 +5,26 @@ import type { Task } from '../types';
 export const CHANNEL_REMINDERS = 'ticktick-reminders';
 export const CHANNEL_TIMER = 'ticktick-timer';
 export const CHANNEL_STOPWATCH = 'ticktick-stopwatch';
+export const CHANNEL_LIVE_CLOCK = 'ticktick-live-clock';
+
+export const ACTION_TYPE_POMO = 'TICKTICK_POMO_LIVE';
+export const ACTION_TYPE_STOPWATCH = 'TICKTICK_STOPWATCH_LIVE';
 
 export const POMO_COMPLETE_ID = 900101;
 export const POMO_ONGOING_ID = 900102;
 export const STOPWATCH_ONGOING_ID = 900201;
 export const STOPWATCH_COMPLETE_ID = 900202;
+
+export function formatClockTime(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
 
 const TASK_REMINDER_ID_MIN = 100000;
 const TASK_REMINDER_ID_SPAN = 799999;
@@ -93,10 +108,36 @@ export async function initNativeNotificationChannels(): Promise<void> {
     await LocalNotifications.createChannel({
       id: CHANNEL_STOPWATCH,
       name: 'Stopwatch Focus Tracker',
-      description: 'Live ongoing stopwatch indicator and session summaries',
+      description: 'Stopwatch session summaries',
       importance: 3,
       visibility: 1,
       vibration: false,
+    });
+    await LocalNotifications.createChannel({
+      id: CHANNEL_LIVE_CLOCK,
+      name: 'Live Running Timer & Stopwatch',
+      description: 'Silent live countdown and stopwatch display in the status bar',
+      importance: 2,
+      visibility: 1,
+      vibration: false,
+    });
+    await LocalNotifications.registerActionTypes({
+      types: [
+        {
+          id: ACTION_TYPE_POMO,
+          actions: [
+            { id: 'pause_pomo', title: 'Pause' },
+            { id: 'complete_pomo', title: 'Complete' },
+          ],
+        },
+        {
+          id: ACTION_TYPE_STOPWATCH,
+          actions: [
+            { id: 'pause_stopwatch', title: 'Pause' },
+            { id: 'complete_stopwatch', title: 'Save Log' },
+          ],
+        },
+      ],
     });
     channelsInitialized = true;
   } catch (err) {
@@ -202,12 +243,14 @@ export async function scheduleNativePomodoroNotifications(params: {
           ? 'Short Break'
           : 'Long Break';
 
+    const remainingSecs = Math.max(0, Math.ceil((params.targetTimestamp - Date.now()) / 1000));
     const notifications: LocalNotificationSchema[] = [
       {
         id: POMO_ONGOING_ID,
-        title: `⏱️ ${phaseLabel} Running`,
+        title: `⏱️ ${formatClockTime(remainingSecs)} • ${phaseLabel}`,
         body: `${params.taskTitle} • Ends at ${finishTimeLabel}`,
-        channelId: CHANNEL_TIMER,
+        channelId: CHANNEL_LIVE_CLOCK,
+        actionTypeId: ACTION_TYPE_POMO,
         ongoing: true,
         autoCancel: false,
       },
@@ -262,9 +305,10 @@ export async function showNativeStopwatchNotification(params: {
       notifications: [
         {
           id: STOPWATCH_ONGOING_ID,
-          title: '⏱️ Stopwatch Running',
+          title: '⏱️ 00:00 • Stopwatch Running',
           body: `${params.taskTitle} • Started at ${startedStr}`,
-          channelId: CHANNEL_STOPWATCH,
+          channelId: CHANNEL_LIVE_CLOCK,
+          actionTypeId: ACTION_TYPE_STOPWATCH,
           ongoing: true,
           autoCancel: false,
         },
@@ -272,6 +316,84 @@ export async function showNativeStopwatchNotification(params: {
     });
   } catch (err) {
     console.warn('[NativeNotifications] Failed to show Stopwatch notification:', err);
+  }
+}
+
+export async function updateNativePomodoroLiveNotification(params: {
+  secondsLeft: number;
+  taskTitle: string;
+  phase: 'work' | 'short_break' | 'long_break';
+}): Promise<void> {
+  if (!isNativePlatform()) return;
+  try {
+    await initNativeNotificationChannels();
+    const phaseLabel =
+      params.phase === 'work'
+        ? 'Focus Timer'
+        : params.phase === 'short_break'
+          ? 'Short Break'
+          : 'Long Break';
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: POMO_ONGOING_ID,
+          title: `⏱️ ${formatClockTime(params.secondsLeft)} • ${phaseLabel}`,
+          body: params.taskTitle,
+          channelId: CHANNEL_LIVE_CLOCK,
+          actionTypeId: ACTION_TYPE_POMO,
+          ongoing: true,
+          autoCancel: false,
+        },
+      ],
+    });
+  } catch {
+    // ignore tick update failures
+  }
+}
+
+export async function updateNativeStopwatchLiveNotification(params: {
+  elapsedSeconds: number;
+  taskTitle: string;
+}): Promise<void> {
+  if (!isNativePlatform()) return;
+  try {
+    await initNativeNotificationChannels();
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: STOPWATCH_ONGOING_ID,
+          title: `⏱️ ${formatClockTime(params.elapsedSeconds)} • Stopwatch`,
+          body: params.taskTitle,
+          channelId: CHANNEL_LIVE_CLOCK,
+          actionTypeId: ACTION_TYPE_STOPWATCH,
+          ongoing: true,
+          autoCancel: false,
+        },
+      ],
+    });
+  } catch {
+    // ignore tick update failures
+  }
+}
+
+export async function registerNativeTimerNotificationActionListener(handlers: {
+  onPausePomo: () => void;
+  onCompletePomo: () => void;
+  onPauseStopwatch: () => void;
+  onCompleteStopwatch: () => void;
+}): Promise<(() => Promise<void>) | null> {
+  if (!isNativePlatform()) return null;
+  try {
+    const handle = await LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
+      const actionId = event.actionId;
+      if (actionId === 'pause_pomo') handlers.onPausePomo();
+      else if (actionId === 'complete_pomo') handlers.onCompletePomo();
+      else if (actionId === 'pause_stopwatch') handlers.onPauseStopwatch();
+      else if (actionId === 'complete_stopwatch') handlers.onCompleteStopwatch();
+    });
+    return () => handle.remove();
+  } catch {
+    return null;
   }
 }
 

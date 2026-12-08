@@ -41,6 +41,7 @@ export const PomodoroModule: React.FC = () => {
     whiteNoiseVolume,
     setWhiteNoiseVolume,
     resetPomoTimer,
+    extendPomoSeconds,
     completeCurrentPomoSession,
     pomodoroSessions,
     logManualFocusSession,
@@ -55,6 +56,21 @@ export const PomodoroModule: React.FC = () => {
   const [manualNote, setManualNote] = useState('');
   const [showPomoSettings, setShowPomoSettings] = useState(false);
   const [mobileTab, setMobileTab] = useState<'timer' | 'history'>('timer');
+  const [stopwatchLaps, setStopwatchLaps] = useState<{ index: number; totalSec: number; splitSec: number }[]>([]);
+
+  const handleRecordLap = () => {
+    setStopwatchLaps((prev) => {
+      const prevTotal = prev.length > 0 ? prev[0].totalSec : 0;
+      const splitSec = Math.max(0, stopwatchSeconds - prevTotal);
+      return [{ index: prev.length + 1, totalSec: stopwatchSeconds, splitSec }, ...prev];
+    });
+  };
+
+  const formatLapClock = (secsVal: number) => {
+    const m = Math.floor(secsVal / 60);
+    const s = secsVal % 60;
+    return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  };
 
   // Focus Log Filter States (logs & overview only retain the last 7 days)
   const [logRangeFilter, setLogRangeFilter] = useState<'7days' | 'today'>('7days');
@@ -411,27 +427,84 @@ export const PomodoroModule: React.FC = () => {
             </div>
           )}
 
-          {/* Controls: Start / Pause / Reset / Complete & Log */}
-          <div className="flex items-center gap-2.5">
+          {/* Modern Clock-App Quick Boosts (+1m / +5m) or Presets (15m / 25m / 45m / 60m) */}
+          {pomoMode === 'pomo' && (
+            <div className="flex flex-wrap items-center justify-center gap-1.5">
+              {pomoTimerRunning ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => extendPomoSeconds(60)}
+                    className="px-3.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-xs font-mono-num font-semibold"
+                  >
+                    +1:00
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => extendPomoSeconds(300)}
+                    className="px-3.5 py-1.5 rounded-full bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200/80 text-xs font-mono-num font-semibold"
+                  >
+                    +5:00
+                  </button>
+                </>
+              ) : (
+                pomoPhase === 'work' &&
+                ([15, 25, 45, 60] as const).map((presetMin) => (
+                  <button
+                    key={presetMin}
+                    type="button"
+                    onClick={() => updatePreferences({ pomoDuration: presetMin })}
+                    className={`px-3 py-1 rounded-full text-xs font-mono-num font-semibold border transition-colors ${
+                      preferences.pomoDuration === presetMin
+                        ? 'bg-zinc-900 text-white border-zinc-900'
+                        : 'bg-zinc-50 text-zinc-600 border-zinc-200/90 hover:bg-zinc-100'
+                    }`}
+                  >
+                    {presetMin}m
+                  </button>
+                ))
+              )}
+            </div>
+          )}
+
+          {/* Controls: Modern Clock-App Oversized Pill Controls */}
+          <div className="flex flex-wrap items-center justify-center gap-2.5 w-full">
             <button
               onClick={() => setPomoRunning(!pomoRunning)}
-              className="px-6 py-2.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 text-white font-semibold text-xs flex items-center gap-2"
+              className={`min-h-[44px] px-7 py-2.5 rounded-full font-semibold text-xs flex items-center gap-2 shadow-sm transition-colors ${
+                pomoRunning
+                  ? 'bg-amber-500 hover:bg-amber-600 text-white'
+                  : 'bg-zinc-900 hover:bg-zinc-800 text-white'
+              }`}
             >
               {pomoRunning ? (
                 <>
-                  <Pause className="w-3.5 h-3.5 fill-current" /> Pause
+                  <Pause className="w-4 h-4 fill-current" /> Pause
                 </>
               ) : (
                 <>
-                  <Play className="w-3.5 h-3.5 fill-current" /> Start Focus
+                  <Play className="w-4 h-4 fill-current" /> Start Focus
                 </>
               )}
             </button>
 
+            {pomoMode === 'stopwatch' && stopwatchRunning && (
+              <button
+                type="button"
+                onClick={handleRecordLap}
+                className="min-h-[44px] px-4 py-2.5 rounded-full bg-blue-50 border border-blue-200/80 text-blue-700 hover:bg-blue-100 text-xs font-semibold"
+              >
+                Lap
+              </button>
+            )}
+
             <button
-              onClick={resetPomoTimer}
+              onClick={() => {
+                resetPomoTimer();
+                if (pomoMode === 'stopwatch') setStopwatchLaps([]);
+              }}
               title="Reset Timer"
-              className="p-2.5 rounded-xl border border-zinc-200/90 text-zinc-600 hover:bg-zinc-100"
+              className="min-h-[44px] min-w-[44px] p-2.5 rounded-full border border-zinc-200/90 text-zinc-600 hover:bg-zinc-100 flex items-center justify-center"
             >
               <RotateCcw className="w-4 h-4" strokeWidth={1.75} />
             </button>
@@ -440,13 +513,35 @@ export const PomodoroModule: React.FC = () => {
               onClick={() => {
                 completeCurrentPomoSession(sessionNote);
                 setSessionNote('');
+                if (pomoMode === 'stopwatch') setStopwatchLaps([]);
               }}
               title="Finish & Log Focus Session Now"
-              className="px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200/80 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold flex items-center gap-1.5"
+              className="min-h-[44px] px-4 py-2.5 rounded-full bg-emerald-50 border border-emerald-200/80 text-emerald-700 hover:bg-emerald-100 text-xs font-semibold flex items-center gap-1.5"
             >
               <CheckCircle2 className="w-4 h-4" strokeWidth={1.75} /> Finish & Log
             </button>
           </div>
+
+          {/* Stopwatch Laps List (Modern Clock-App Splits) */}
+          {pomoMode === 'stopwatch' && stopwatchLaps.length > 0 && (
+            <div className="w-full rounded-xl bg-zinc-50 border border-zinc-200/80 p-2.5 max-h-36 overflow-y-auto space-y-1">
+              <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-zinc-400 px-1">
+                <span>Lap</span>
+                <span>Split</span>
+                <span>Total</span>
+              </div>
+              {stopwatchLaps.map((lap) => (
+                <div
+                  key={lap.index}
+                  className="flex items-center justify-between text-xs font-mono-num px-1.5 py-1 rounded-lg bg-white border border-zinc-100"
+                >
+                  <span className="text-zinc-500 font-semibold">#{lap.index}</span>
+                  <span className="text-emerald-600 font-semibold">+{formatLapClock(lap.splitSec)}</span>
+                  <span className="text-zinc-900 font-bold">{formatLapClock(lap.totalSec)}</span>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Premium White Noise / Ambient Sound Mixer */}
           <div className="w-full pt-4 border-t border-zinc-100 space-y-3">

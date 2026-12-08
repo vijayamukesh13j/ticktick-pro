@@ -357,6 +357,23 @@ button:not(:disabled):active,
   }
 }
 
+/* Native Mobile App Ergonomics (Android / iOS WebView & PWA) */
+html,
+body {
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+a,
+nav,
+header {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 /* Subtle Precision Scrollbars */
 ::-webkit-scrollbar {
   width: 5px;

@@ -247,7 +247,7 @@ const MainShell: React.FC = () => {
     <div
       onTouchStart={handleTouchStart}
       onTouchEnd={handleTouchEnd}
-      className="h-[100dvh] w-screen overflow-hidden flex flex-col md:flex-row bg-zinc-50 text-zinc-900 antialiased"
+      className="h-[100dvh] w-screen overflow-hidden flex flex-col md:flex-row bg-zinc-50 text-zinc-900 antialiased pt-[env(safe-area-inset-top,0px)] md:pt-0"
     >
       {/* Desktop Far-Left Icon Rail + Mobile Bottom Tab Bar */}
       <NavigationRail />
@@ -273,7 +273,7 @@ const MainShell: React.FC = () => {
       {/* Center + Right Module Switcher */}
       <div
         key={activeModule}
-        className="flex-1 flex h-full min-w-0 min-h-0 overflow-hidden pb-[calc(3.5rem+env(safe-area-inset-bottom,0px))] md:pb-0 animate-module-enter"
+        className="flex-1 flex h-full min-w-0 min-h-0 overflow-hidden pb-[calc(4rem+env(safe-area-inset-bottom,0px))] md:pb-0 animate-module-enter"
       >
         {activeModule === 'tasks' && (
           <div className="flex-1 flex h-full min-w-0 overflow-hidden relative">

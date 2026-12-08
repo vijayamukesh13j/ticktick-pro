@@ -67,8 +67,11 @@ import {
   clearNativeStopwatchNotification,
   initNativeNotificationChannels,
   isNativePlatform,
+  registerNativeTimerNotificationActionListener,
   requestNativeNotificationPermission,
   syncAllNativeTaskReminders,
+  updateNativePomodoroLiveNotification,
+  updateNativeStopwatchLiveNotification,
 } from '../utils/nativeNotifications';
 
 const STORAGE_PREFIX = 'ticktick_pro_v2_';
@@ -215,6 +218,7 @@ interface AppContextValue {
   whiteNoiseVolume: number;
   setWhiteNoiseVolume: (v: number) => void;
   resetPomoTimer: () => void;
+  extendPomoSeconds: (deltaSeconds: number) => void;
   completeCurrentPomoSession: (note?: string) => void;
   startTaskFocus: (taskId: string, mode: 'pomo' | 'stopwatch') => void;
   logManualFocusSession: (
@@ -288,6 +292,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [isDatabasePromptOpen, setIsDatabasePromptOpen] = useState<boolean>(() => {
     if (typeof window === 'undefined') return false;
+    // Native Android app uses phone memory directly — never nag for Supabase setup
+    if (isNativePlatform()) return false;
     if (
       typeof navigator !== 'undefined' &&
       navigator.webdriver &&
@@ -798,6 +804,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           : prefs.longBreakDuration * 60;
     setPomoSecondsLeft(dur);
     backgroundTimerEngine.resetTimer(dur, 'pomo');
+  }, []);
+
+  const extendPomoSeconds = useCallback((deltaSeconds: number) => {
+    const nextSeconds = Math.max(60, pomoSecondsLeftRef.current + deltaSeconds);
+    setPomoSecondsLeft(nextSeconds);
+    pomoSecondsLeftRef.current = nextSeconds;
+    if (pomoTimerRunningRef.current) {
+      const targetTask = tasksRef.current.find((t) => t.id === activePomoTaskIdRef.current);
+      backgroundTimerEngine.startPomodoro(
+        nextSeconds,
+        pomoPhaseRef.current,
+        targetTask?.title || 'Deep Focus Session'
+      );
+    }
   }, []);
 
   const resetPomoTimer = useCallback(() => {
@@ -3070,10 +3090,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, [isMockSeedTaskList, pullWorkspaceFromSupabase]);
 
-  // Native Android APK: initialize notification channels, request permission, and handle hardware Back button
+  // Native Android APK: initialize notification channels, request permission, notification actions, and handle hardware Back button
   useEffect(() => {
     if (!isNativePlatform()) return;
     let backButtonHandle: { remove: () => Promise<void> } | null = null;
+    let removeNotifActionListener: (() => Promise<void>) | null = null;
 
     void (async () => {
       await initNativeNotificationChannels();
@@ -3082,6 +3103,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (res.granted) {
         await syncAllNativeTaskReminders(tasksRef.current);
       }
+      removeNotifActionListener = await registerNativeTimerNotificationActionListener({
+        onPausePomo: () => {
+          setPomoTimerRunning(false);
+          backgroundTimerEngine.pauseTimer('pomo');
+        },
+        onCompletePomo: () => {
+          completeCurrentPomoSession();
+        },
+        onPauseStopwatch: () => {
+          setStopwatchRunning(false);
+          backgroundTimerEngine.pauseTimer('stopwatch');
+        },
+        onCompleteStopwatch: () => {
+          setPomoMode('stopwatch');
+          completeCurrentPomoSession();
+        },
+      });
       try {
         backButtonHandle = await CapacitorApp.addListener('backButton', ({ canGoBack }) => {
           if (canGoBack || window.history.length > 1) {
@@ -3097,8 +3135,30 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     return () => {
       void backButtonHandle?.remove();
+      void removeNotifActionListener?.();
     };
-  }, []);
+  }, [completeCurrentPomoSession]);
+
+  // Native Android APK: live ticking status-bar notification for Pomodoro Timer
+  useEffect(() => {
+    if (!isNativePlatform() || !pomoTimerRunning) return;
+    const targetTask = tasksRef.current.find((t) => t.id === activePomoTaskIdRef.current);
+    void updateNativePomodoroLiveNotification({
+      secondsLeft: pomoSecondsLeft,
+      taskTitle: targetTask?.title || 'Deep Focus Session',
+      phase: pomoPhase,
+    });
+  }, [pomoTimerRunning, pomoSecondsLeft, pomoPhase]);
+
+  // Native Android APK: live ticking status-bar notification for Stopwatch
+  useEffect(() => {
+    if (!isNativePlatform() || !stopwatchRunning) return;
+    const targetTask = tasksRef.current.find((t) => t.id === activePomoTaskIdRef.current);
+    void updateNativeStopwatchLiveNotification({
+      elapsedSeconds: stopwatchSeconds,
+      taskTitle: targetTask?.title || 'Focus Session',
+    });
+  }, [stopwatchRunning, stopwatchSeconds]);
 
   // Native Android APK: keep all upcoming task reminders synced with Android AlarmManager
   useEffect(() => {
@@ -3196,6 +3256,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       whiteNoiseVolume,
       setWhiteNoiseVolume,
       resetPomoTimer,
+      extendPomoSeconds,
       completeCurrentPomoSession,
       startTaskFocus,
       logManualFocusSession,
