@@ -14,6 +14,12 @@
 
 import { sendDeviceNotification } from './notificationEngine';
 import { soundEngine } from './soundEngine';
+import {
+  cancelNativePomodoroNotifications,
+  clearNativeStopwatchNotification,
+  scheduleNativePomodoroNotifications,
+  showNativeStopwatchNotification,
+} from './nativeNotifications';
 
 export interface BackgroundTimerState {
   isRunning: boolean;
@@ -215,6 +221,11 @@ class BackgroundTimerEngine {
 
     this.requestWakeLock();
     this.scheduleServiceWorkerAlert(targetEnd, phase, taskTitle);
+    void scheduleNativePomodoroNotifications({
+      targetTimestamp: targetEnd,
+      taskTitle,
+      phase,
+    });
 
     if (this.worker) {
       this.worker.postMessage('START');
@@ -225,7 +236,7 @@ class BackgroundTimerEngine {
   /**
    * Starts or resumes the Stopwatch count-up timer.
    */
-  public startStopwatch(currentElapsedSeconds: number) {
+  public startStopwatch(currentElapsedSeconds: number, taskTitle = 'Focus Session') {
     const now = Date.now();
     const baseTimestamp = now - currentElapsedSeconds * 1000;
 
@@ -235,7 +246,10 @@ class BackgroundTimerEngine {
     localStorage.setItem(STORAGE_KEYS.STOPWATCH_SECS, String(currentElapsedSeconds));
 
     this.requestWakeLock();
-    this.cancelServiceWorkerAlert();
+    void showNativeStopwatchNotification({
+      taskTitle,
+      startedAtMs: baseTimestamp,
+    });
 
     if (this.worker) {
       this.worker.postMessage('START');
@@ -252,9 +266,11 @@ class BackgroundTimerEngine {
     if (!mode || mode === 'pomo') {
       localStorage.removeItem(STORAGE_KEYS.TARGET_END);
       this.cancelServiceWorkerAlert();
+      void cancelNativePomodoroNotifications();
     }
     if (!mode || mode === 'stopwatch') {
       localStorage.removeItem(STORAGE_KEYS.STOPWATCH_BASE);
+      void clearNativeStopwatchNotification();
     }
 
     const stillHasPomo = Boolean(localStorage.getItem(STORAGE_KEYS.TARGET_END));
@@ -280,10 +296,12 @@ class BackgroundTimerEngine {
       localStorage.setItem(STORAGE_KEYS.SECONDS_LEFT, String(defaultSeconds));
       localStorage.removeItem(STORAGE_KEYS.TARGET_END);
       this.cancelServiceWorkerAlert();
+      void cancelNativePomodoroNotifications();
     }
     if (!mode || mode === 'stopwatch') {
       localStorage.setItem(STORAGE_KEYS.STOPWATCH_SECS, '0');
       localStorage.removeItem(STORAGE_KEYS.STOPWATCH_BASE);
+      void clearNativeStopwatchNotification();
     }
 
     const stillHasPomo = Boolean(localStorage.getItem(STORAGE_KEYS.TARGET_END));

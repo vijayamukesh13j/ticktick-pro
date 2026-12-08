@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TickTick Pro</string>
+    <string name="title_activity_main">TickTick Pro</string>
+    <string name="package_name">com.ticktickpro.app</string>
+    <string name="custom_url_scheme">com.ticktickpro.app</string>
+</resources>

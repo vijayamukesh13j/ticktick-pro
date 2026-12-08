@@ -62,6 +62,14 @@ import {
   triggerBrowserDownload,
 } from '../utils/backupUtils';
 import { flushWorkspaceKeepalive } from '../utils/keepaliveSync';
+import { App as CapacitorApp } from '@capacitor/app';
+import {
+  clearNativeStopwatchNotification,
+  initNativeNotificationChannels,
+  isNativePlatform,
+  requestNativeNotificationPermission,
+  syncAllNativeTaskReminders,
+} from '../utils/nativeNotifications';
 
 const STORAGE_PREFIX = 'ticktick_pro_v2_';
 
@@ -637,6 +645,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         };
 
         setPomodoroSessions((prev) => pruneOldFocusSessions([session, ...prev]));
+        if (currentMode === 'stopwatch') {
+          void clearNativeStopwatchNotification({
+            taskTitle: session.taskTitle,
+            durationMinutes: elapsedMinutes,
+          });
+        }
 
         if (targetTask) {
           updateTaskRef.current(
@@ -742,7 +756,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     } else {
       setStopwatchRunning(running);
       if (running) {
-        backgroundTimerEngine.startStopwatch(stopwatchSecondsRef.current);
+        backgroundTimerEngine.startStopwatch(
+          stopwatchSecondsRef.current,
+          targetTask?.title || 'Focus Session'
+        );
         if (targetTask) {
           updateTaskRef.current(
             targetTask.id,
@@ -834,7 +851,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setStopwatchSeconds(0);
         stopwatchSecondsRef.current = 0;
         setStopwatchRunning(true);
-        backgroundTimerEngine.startStopwatch(0);
+        backgroundTimerEngine.startStopwatch(0, targetTask?.title || 'Focus Session');
         if (targetTask) {
           updateTaskRef.current(
             targetTask.id,
@@ -3052,6 +3069,45 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       window.removeEventListener('pageshow', handlePageShow);
     };
   }, [isMockSeedTaskList, pullWorkspaceFromSupabase]);
+
+  // Native Android APK: initialize notification channels, request permission, and handle hardware Back button
+  useEffect(() => {
+    if (!isNativePlatform()) return;
+    let backButtonHandle: { remove: () => Promise<void> } | null = null;
+
+    void (async () => {
+      await initNativeNotificationChannels();
+      const res = await requestNativeNotificationPermission();
+      setNotificationPermission(res.status);
+      if (res.granted) {
+        await syncAllNativeTaskReminders(tasksRef.current);
+      }
+      try {
+        backButtonHandle = await CapacitorApp.addListener('backButton', ({ canGoBack }) => {
+          if (canGoBack || window.history.length > 1) {
+            window.history.back();
+          } else {
+            void CapacitorApp.minimizeApp();
+          }
+        });
+      } catch {
+        // ignore if plugin unavailable
+      }
+    })();
+
+    return () => {
+      void backButtonHandle?.remove();
+    };
+  }, []);
+
+  // Native Android APK: keep all upcoming task reminders synced with Android AlarmManager
+  useEffect(() => {
+    if (!isNativePlatform()) return;
+    const timer = window.setTimeout(() => {
+      void syncAllNativeTaskReminders(tasks);
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [tasks]);
 
   const value = useMemo<AppContextValue>(
     () => ({

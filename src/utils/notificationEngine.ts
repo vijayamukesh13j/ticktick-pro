@@ -3,6 +3,12 @@
  * Handles Android ServiceWorker, iOS Standalone Web Push, Desktop & In-App Fallbacks
  */
 import { soundEngine } from './soundEngine';
+import {
+  checkNativeNotificationPermission,
+  isNativePlatform,
+  requestNativeNotificationPermission,
+  sendNativeNotificationNow,
+} from './nativeNotifications';
 
 export interface NotificationDiagnostic {
   supported: boolean;
@@ -42,6 +48,26 @@ export async function checkNotificationDiagnostic(): Promise<NotificationDiagnos
   const isIOS = isIOSDevice();
   const isAndroid = isAndroidDevice();
   const isStandalone = isRunningStandalone();
+
+  if (isNativePlatform()) {
+    const nativePerm = await checkNativeNotificationPermission();
+    return {
+      supported: true,
+      permission: nativePerm,
+      isStandalone: true,
+      isIOS,
+      isAndroid: true,
+      hasServiceWorker: false,
+      serviceWorkerActive: false,
+      reason:
+        nativePerm === 'granted'
+          ? 'Native Android notifications are active for Tasks, Pomodoro Timer & Stopwatch.'
+          : nativePerm === 'denied'
+            ? 'Android notifications are blocked. Enable them in Android Settings → Apps → TickTick Pro.'
+            : 'Tap Allow Notifications to enable native Android alerts for Tasks, Timer & Stopwatch.',
+    };
+  }
+
   const supported = typeof window !== 'undefined' && 'Notification' in window;
   const hasServiceWorker = typeof window !== 'undefined' && 'serviceWorker' in navigator;
 
@@ -91,6 +117,10 @@ export async function requestDeviceNotificationPermission(): Promise<{
   status: NotificationPermission;
   message: string;
 }> {
+  if (isNativePlatform()) {
+    return requestNativeNotificationPermission();
+  }
+
   if (typeof window === 'undefined') {
     return { granted: false, status: 'denied', message: 'Window is not defined' };
   }
@@ -161,6 +191,21 @@ export async function sendDeviceNotification(
     try {
       navigator.vibrate([200, 100, 200]);
     } catch {}
+  }
+
+  // 2.5 Native Android LocalNotifications (APK)
+  if (isNativePlatform()) {
+    const sent = await sendNativeNotificationNow({
+      title,
+      body: options.body,
+    });
+    if (sent) {
+      return {
+        success: true,
+        method: 'capacitor-local-notifications',
+        message: 'Native Android notification displayed.',
+      };
+    }
   }
 
   const notifOptions: NotificationOptions = {
