@@ -28,6 +28,7 @@ export const INITIAL_PREFERENCES: UserPreferences = {
   email: 'alex.rivera@workspace.dev',
   isPremium: true,
   theme: 'classic-blue',
+  darkMode: false,
   achievementScore: 1845,
   pomoDuration: 25,
   shortBreakDuration: 5,

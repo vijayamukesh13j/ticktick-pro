@@ -412,6 +412,40 @@ export const SettingsAndSupabaseModal: React.FC = () => {
 
           {settingsInitialTab === 'themes' && (
             <div className="space-y-4">
+              {/* Full-App Appearance Mode: Light vs Dark */}
+              <div className="p-3.5 rounded-xl bg-zinc-50 border border-zinc-200/80 flex items-center justify-between gap-3">
+                <div>
+                  <div className="text-xs font-semibold text-zinc-900">Appearance Mode</div>
+                  <div className="text-[11px] text-zinc-500 mt-0.5">
+                    Switch the entire workspace between crisp Light Mode and Obsidian Dark Mode.
+                  </div>
+                </div>
+                <div className="inline-flex bg-zinc-200/70 p-0.5 rounded-lg shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => updatePreferences({ darkMode: false })}
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                      !preferences.darkMode
+                        ? 'bg-white text-zinc-900 shadow-2xs'
+                        : 'text-zinc-500 hover:text-zinc-800'
+                    }`}
+                  >
+                    Light
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => updatePreferences({ darkMode: true })}
+                    className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-colors ${
+                      preferences.darkMode
+                        ? 'bg-zinc-900 text-white shadow-2xs'
+                        : 'text-zinc-500 hover:text-zinc-800'
+                    }`}
+                  >
+                    Dark
+                  </button>
+                </div>
+              </div>
+
               <p className="text-xs text-zinc-500">
                 Personalize your navigation rail and accent tokens with disciplined studio themes.
               </p>

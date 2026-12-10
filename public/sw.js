@@ -1,5 +1,5 @@
 /* TickTick Pro Service Worker */
-const CACHE_NAME = 'ticktick-pro-v6';
+const CACHE_NAME = 'ticktick-pro-v7';
 
 const STATIC_ASSETS = [
   './',

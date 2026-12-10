@@ -842,16 +842,31 @@ export const TaskWorkspace: React.FC = () => {
               </button>
             </div>
           ) : (
-            <button
-              onClick={(e) => {
-                e.stopPropagation();
-                updateTask(task.id, { isPinned: !task.isPinned });
-              }}
-              title={task.isPinned ? 'Unpin task' : 'Pin task to top'}
-              className="opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-zinc-100 text-zinc-400 hover:text-zinc-900"
-            >
-              <Pin className="w-3.5 h-3.5" strokeWidth={1.75} />
-            </button>
+            <div className="flex items-center gap-0.5 shrink-0">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  updateTask(task.id, { isPinned: !task.isPinned });
+                }}
+                title={task.isPinned ? 'Unpin task' : 'Pin task to top'}
+                className="hidden md:inline-flex opacity-0 group-hover:opacity-100 p-1 rounded hover:bg-zinc-100 text-zinc-400 hover:text-zinc-900"
+              >
+                <Pin className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  deleteTask(task.id);
+                }}
+                title="Delete task"
+                aria-label={`Delete task ${task.title}`}
+                className="p-1.5 sm:p-1 rounded-md text-zinc-400 hover:text-rose-600 hover:bg-rose-50 md:opacity-0 md:group-hover:opacity-100 transition-opacity"
+              >
+                <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </button>
+            </div>
           )}
         </div>
       </div>

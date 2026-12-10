@@ -250,6 +250,7 @@ export interface UserPreferences {
   email: string;
   isPremium: boolean;
   theme: ThemeId;
+  darkMode?: boolean;
   achievementScore: number;
   pomoDuration: number;
   shortBreakDuration: number;

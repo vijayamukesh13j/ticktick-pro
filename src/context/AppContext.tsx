@@ -379,7 +379,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', preferences.theme);
-  }, [preferences.theme]);
+    const isDark = Boolean(preferences.darkMode);
+    document.documentElement.classList.toggle('dark', isDark);
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta) {
+      themeMeta.setAttribute('content', isDark ? '#09090b' : '#3b66f5');
+    }
+  }, [preferences.theme, preferences.darkMode]);
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {

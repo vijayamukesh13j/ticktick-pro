@@ -8,9 +8,11 @@ import {
   Flame,
   Grid2X2,
   Hourglass,
+  Moon,
   Play,
   Search,
   Settings,
+  Sun,
   Timer,
   X,
 } from 'lucide-react';
@@ -35,6 +37,8 @@ export const CommandPaletteModal: React.FC = () => {
     syncWorkspaceToSupabase,
     exportBackupJson,
     exportTasksCsv,
+    preferences,
+    updatePreferences,
   } = useApp();
 
   const [query, setQuery] = useState('');
@@ -78,6 +82,20 @@ export const CommandPaletteModal: React.FC = () => {
 
   const quickActions = useMemo(
     () => [
+      {
+        label: preferences.darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode',
+        keywords: 'dark mode light mode theme appearance night',
+        icon: preferences.darkMode ? (
+          <Sun className="w-4 h-4 text-amber-500" strokeWidth={1.75} />
+        ) : (
+          <Moon className="w-4 h-4 text-zinc-600" strokeWidth={1.75} />
+        ),
+        shortcut: 'D M',
+        action: () => {
+          updatePreferences({ darkMode: !preferences.darkMode });
+          setIsCommandOpen(false);
+        },
+      },
       {
         label: 'Start Pomodoro Timer Now',
         keywords: 'focus pomo timer start',
@@ -212,6 +230,8 @@ export const CommandPaletteModal: React.FC = () => {
       exportBackupJson,
       exportTasksCsv,
       openSettingsTab,
+      preferences.darkMode,
+      updatePreferences,
     ]
   );
 

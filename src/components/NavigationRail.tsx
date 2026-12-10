@@ -11,9 +11,11 @@ import {
   Flame,
   Grid2X2,
   Hourglass,
+  Moon,
   MoreHorizontal,
   Search,
   Settings,
+  Sun,
   Timer,
   X,
 } from 'lucide-react';
@@ -34,6 +36,7 @@ export const NavigationRail: React.FC = () => {
     pomoSecondsLeft,
     stopwatchSeconds,
     preferences,
+    updatePreferences,
     supabaseStatus,
     tasks,
   } = useApp();
@@ -196,6 +199,19 @@ export const NavigationRail: React.FC = () => {
 
         {/* Bottom Actions: Command Search, Supabase Sync Status, Settings */}
         <div className="flex flex-col items-center gap-1 w-full px-1.5 pt-2 border-t border-white/[0.07]">
+          <button
+            onClick={() => updatePreferences({ darkMode: !preferences.darkMode })}
+            title={preferences.darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            aria-label={preferences.darkMode ? 'Switch to Light Mode' : 'Switch to Dark Mode'}
+            className="w-10 h-10 rounded-lg flex items-center justify-center text-zinc-400 hover:text-zinc-100 hover:bg-white/[0.05]"
+          >
+            {preferences.darkMode ? (
+              <Sun className="w-4 h-4 text-amber-400" strokeWidth={1.75} />
+            ) : (
+              <Moon className="w-4 h-4" strokeWidth={1.75} />
+            )}
+          </button>
+
           <button
             onClick={() => setIsCommandOpen(true)}
             title="Command Palette & Global Search (Ctrl+K)"
@@ -384,8 +400,22 @@ export const NavigationRail: React.FC = () => {
               })}
             </div>
 
-            {/* Global Actions: Search, Supabase, Settings, Install App */}
-            <div className="grid grid-cols-4 gap-1.5 pt-2 border-t border-zinc-100">
+            {/* Global Actions: Dark Mode, Search, Sync, Settings, Install */}
+            <div className="grid grid-cols-5 gap-1.5 pt-2 border-t border-zinc-100">
+              <button
+                onClick={() => {
+                  updatePreferences({ darkMode: !preferences.darkMode });
+                }}
+                className="flex flex-col items-center justify-center gap-1 p-2 rounded-xl bg-zinc-50 border border-zinc-200/80 text-[11px] font-medium text-zinc-700"
+              >
+                {preferences.darkMode ? (
+                  <Sun className="w-4 h-4 text-amber-500" strokeWidth={1.75} />
+                ) : (
+                  <Moon className="w-4 h-4 text-zinc-600" strokeWidth={1.75} />
+                )}
+                <span>{preferences.darkMode ? 'Light' : 'Dark'}</span>
+              </button>
+
               <button
                 onClick={() => {
                   setMobileMoreOpen(false);

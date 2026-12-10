@@ -703,6 +703,17 @@ export const TaskDetailPane: React.FC = () => {
               )}
             </button>
 
+            {/* Prominent Delete Button (Always visible on mobile & desktop header) */}
+            <button
+              type="button"
+              onClick={() => deleteTask(task.id)}
+              title="Move to Trash"
+              aria-label="Delete Task"
+              className="p-1.5 rounded-md text-rose-500 hover:bg-rose-50 hover:text-rose-600 bg-rose-50/60 border border-rose-200/70 shrink-0"
+            >
+              <Trash2 className="w-4 h-4" strokeWidth={1.75} />
+            </button>
+
             {/* Close Button */}
             <button
               type="button"
@@ -1878,9 +1889,10 @@ export const TaskDetailPane: React.FC = () => {
               type="button"
               onClick={() => deleteTask(task.id)}
               title="Move to Trash"
-              className="p-1.5 rounded-md hover:bg-rose-50 text-rose-500"
+              className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-600 font-semibold flex items-center gap-1 text-[11px]"
             >
               <Trash2 className="w-3.5 h-3.5" strokeWidth={1.75} />
+              <span>Delete</span>
             </button>
           </div>
         </div>
